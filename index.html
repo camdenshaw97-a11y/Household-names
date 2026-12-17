@@ -106,7 +106,8 @@
     return '<div class="join-hero">' + G.logo() + '<p>A guessing game for the whole room.<br>Put the game on a TV, then join here.</p></div>' +
       '<form class="panel stack" id="joinForm" autocomplete="off">' +
       '<label class="field">Game code<input class="code" id="code" inputmode="text" maxlength="4" autocapitalize="characters" placeholder="ABCD" value="' + esc(urlCode) + '"></label>' +
-      '<label class="field">Your name<input id="name" maxlength="14" autocapitalize="words" placeholder="Name" value="' + esc(G.store.get('hn.name', '')) + '"></label>' +
+      '<label class="field">Your name<input id="name" data-gnp-name maxlength="14" autocapitalize="words" placeholder="Name" value="' + esc(G.store.get('hn.name', '')) + '"></label>' +
+      '<div class="gnp-slot"></div>' +
       '<div class="err">' + esc(joinErr) + '</div>' +
       '<button class="btn primary wide" type="submit">Join the game</button></form>' +
       '<p class="sub center" style="font-size:.85em">Version ' + G.VERSION + '</p>';
@@ -384,7 +385,7 @@
     if (code.length !== 4) { joinErr = 'The code is the four letters on the TV.'; return draw(); }
     if (!name) { joinErr = 'Type a name first.'; return draw(); }
     urlCode = code; G.store.set('hn.name', name); joinErr = '';
-    act({ t: 'join', code: code, name: name });
+    act({ t: 'join', code: code, name: name, gnp: window.GNP ? GNP.token() : '' });
   });
   app.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]'); if (!b) return;

@@ -21,6 +21,7 @@ const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
 const Rules = require('./rules');
 const Deck = require('./deck');
+const Profiles = require('./profiles');
 
 const PORT = process.env.PORT || 3000;
 const PUB = __dirname;
@@ -355,6 +356,22 @@ function finish(room) {
   }
   if (stump) awards.push({ title: 'The Stumper', who: Deck.BY_ID.get(stump.id).name, detail: 'Skipped ' + stump.n + ' times' });
   g.awards = awards;
+  reportProfiles(room);
+}
+// Save the game to the stats of players who played as their Game Night profile. Everyone on the
+// top team wins (teams that tie for the top all win).
+function reportProfiles(room) {
+  const g = room.game;
+  if (!g || g.reported) return;
+  g.reported = true;
+  const ps = [...room.players.values()].filter(p => p.stats && g.order.includes(p.team));
+  const teamName = id => ((room.teams || []).find(t => t.id === id) || {}).name || String(id);
+  Profiles.report({
+    game: 'names', room: room.code, kind: 'versus', bots: false, humans: ps.length, meta: { teams: g.order.length },
+    players: ps.map(p => ({ gnp: p.gnp, won: g.winners.includes(p.team), team: teamName(p.team), score: g.scores[p.team],
+      place: 1 + g.order.filter(t => g.scores[t] > g.scores[p.team]).length,
+      stats: { points: p.stats.pts, cards: p.stats.cards, streak: p.stats.best } }))
+  });
 }
 
 /* ------------------------------------------------------------- snapshots */
@@ -407,7 +424,7 @@ function packRoom(room) {
   }
   const data = {
     v: 1, code: room.code, adminToken: room.adminToken, settings: room.settings, teams: room.teams, captainId: room.captainId, used: room.used, blocked: room.blocked, game,
-    players: [...room.players.values()].map(p => ({ id: p.id, token: p.token, name: p.name, team: p.team, joinedAt: p.joinedAt, stats: p.stats || null, admin: !!p.admin }))
+    players: [...room.players.values()].map(p => ({ id: p.id, token: p.token, name: p.name, team: p.team, joinedAt: p.joinedAt, stats: p.stats || null, admin: !!p.admin, gnp: p.gnp || '' }))
   };
   const plain = zlib.deflateRawSync(Buffer.from(JSON.stringify(data)));
   const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', BACKUP_KEY, iv);
@@ -498,6 +515,7 @@ function handle(ws, m) {
     if (m.t === 'rejoin') {
       const p = room.players.get(String(m.id));
       if (!p || p.token !== m.token) return send(ws, { t: 'nope', why: 'noseat' });
+      if (Profiles.token(m.gnp)) p.gnp = Profiles.token(m.gnp);
       return seat(ws, room, p);
     }
     const name = clean(m.name, 14);
@@ -506,10 +524,12 @@ function handle(ws, m) {
     const same = [...room.players.values()].find(p => p.name.toLowerCase() === name.toLowerCase());
     if (same) {
       if (same.connected) return send(ws, { t: 'nope', why: 'taken', msg: 'Someone is already playing as ' + same.name + '.' });
+      same.gnp = Profiles.token(m.gnp) || same.gnp || '';
       return seat(ws, room, same);                                   // came back on a fresh browser: same name takes the seat
     }
     if (room.players.size >= Rules.MAX_PLAYERS) return send(ws, { t: 'nope', why: 'full', msg: 'This game is full.' });
     const p = { id: rid(6), token: rid(18), name, team: smallestTeam(room), joinedAt: Date.now(), ws: null, connected: false, stats: room.game ? { pts: 0, cards: 0, turns: 0, best: 0 } : null };
+    p.gnp = Profiles.token(m.gnp);
     room.players.set(p.id, p);
     fx(room, 'join');
     return seat(ws, room, p);
