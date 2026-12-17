@@ -1,6 +1,6 @@
 {
   "name": "household-names",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Household Names — a team guessing game for a TV and your phones. Same deck every round, tougher rules each time.",
   "main": "server.js",
   "private": true,
