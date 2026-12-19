@@ -20,13 +20,32 @@
   var G = window.Game, R = window.Rules, $ = G.$, esc = G.esc;
   var stage = $('#stage');
   var host = G.store.get('hn.tv', null);            // { code, token, blob } so the same room comes back after a refresh or a restart
+  // Phones only (phones.js): this page can run inside a phone. frame=own is the TV of the phone that started the room;
+  // frame=view is a view-only copy for the other phones, sound off.
+  var q = new URLSearchParams(location.search), FRAME = q.get('frame') || '', urlCode = (q.get('code') || '').toUpperCase();
+  function tellPhone(what, code) { if (FRAME && window.parent !== window) parent.postMessage({ gnBoard: what, code: code }, location.origin); }
+  if (FRAME === 'view' || (FRAME === 'own' && !(urlCode && host && host.code === urlCode))) host = null;
+  if (FRAME) {
+    var inPhoneCss = document.createElement('style');
+    inPhoneCss.textContent = '#gn-home{display:none!important}';
+    document.head.appendChild(inPhoneCss);
+  }
+  if (FRAME === 'view') Object.keys(G.sound).forEach(function (k) { if (k !== 'muted' && k !== 'toggle') G.sound[k] = function () {}; });
   var S = null, seenWon = {}, lastPhaseKey = '', lastTickSec = -1;
 
   var conn = G.connect({
-    hello: function () { return host ? { t: 'tv', code: host.code, token: host.token, blob: host.blob } : { t: 'tv' }; },
+    hello: function () {
+      if (FRAME === 'view') return { t: 'tv', watch: urlCode };
+      return host ? { t: 'tv', code: host.code, token: host.token, blob: host.blob } : { t: 'tv', phones: FRAME === 'own' || undefined };
+    },
     onStatus: function (up) { $('#offline').classList.toggle('hide', up); },
     onMessage: function (m) {
-      if (m.t === 'hosting') { if (!host || host.code !== m.code) host = { code: m.code, token: m.token }; G.store.set('hn.tv', host); return; }
+      if (m.t === 'hosting') {
+        if (FRAME === 'own' && urlCode && m.code !== urlCode) tellPhone('gone', urlCode);
+        if (!host || host.code !== m.code) { host = { code: m.code, token: m.token }; tellPhone('created', m.code); }
+        G.store.set('hn.tv', host); return;
+      }
+      if (m.t === 'nope' && m.why === 'noroom' && FRAME === 'view') return;
       if (m.t === 'backup') { if (host && host.code === m.code) { host.blob = m.blob; G.store.set('hn.tv', host); } return; }
       if (m.t === 'state') { S = m; G.sync(m); return draw(); }
       if (m.t === 'nope' && m.msg) return G.toast(m.msg);
