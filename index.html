@@ -14,6 +14,7 @@
 <div id="app" class="app"></div>
 <script src="rules.js"></script>
 <script src="common.js"></script>
+<script src="phones.js"></script>
 <script>
 (function () {
   'use strict';
@@ -38,7 +39,7 @@
       waiting = false; rejoinTries = 0; joinErr = '';
       return;
     }
-    if (m.t === 'state') { S = m; G.sync(m); draw(); return refreshAdmin(); }
+    if (m.t === 'state') { S = m; window.__S = S; G.sync(m); draw(); return refreshAdmin(); }
     if (m.t === 'adminOk') { if (S && S.you) S.you.admin = true; closeSheets(); return adminPanel(); }
     if (m.t === 'adminNo') { var pe = document.getElementById('pinErr'); if (pe) { pe.textContent = m.msg; var pi = document.getElementById('pinIn'); if (pi) { pi.value = ''; pi.focus(); } } else G.toast(m.msg); return; }
     if (m.t === 'nope') {
@@ -103,7 +104,7 @@
       '<button class="btn ghost small" data-act="forget" style="align-self:center">Join a different game</button></div>';
   }
   function joinView() {
-    return '<div class="join-hero">' + G.logo() + '<p>A guessing game for the whole room.<br>Put the game on a TV, then join here.</p></div>' +
+    return '<div class="join-hero">' + G.logo() + '<p>A guessing game for the whole room.<br>Put the game on a TV and join here, or play on phones alone.</p></div>' +
       '<form class="panel stack" id="joinForm" autocomplete="off">' +
       '<label class="field">Game code<input class="code" id="code" inputmode="text" maxlength="4" autocapitalize="characters" placeholder="ABCD" value="' + esc(urlCode) + '"></label>' +
       '<label class="field">Your name<input id="name" data-gnp-name maxlength="14" autocapitalize="words" placeholder="Name" value="' + esc(G.store.get('hn.name', '')) + '"></label>' +
@@ -405,5 +406,6 @@
   draw();
 })();
 </script>
+<script>GNPhones({ key: 'hn', seat: 'hn.seat', after: '.bar', virtual: [1280, 720] });</script>
 </body>
 </html>

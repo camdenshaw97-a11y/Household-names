@@ -26,7 +26,7 @@ const Profiles = require('./profiles');
 const PORT = process.env.PORT || 3000;
 const PUB = __dirname;
 const FONTS = ['fraunces-600.woff2', 'fraunces-900.woff2', 'fraunces-900i.woff2', 'dmsans-400.woff2', 'dmsans-500.woff2', 'dmsans-700.woff2', 'dmsans-800.woff2'];
-const PAGES = ['index.html', 'tv.html', 'common.js', 'rules.js', 'style.css'];
+const PAGES = ['index.html', 'tv.html', 'common.js', 'phones.js', 'rules.js', 'style.css'];
 const PAGE_FILES = new Set(PAGES.concat(FONTS, ['icon.svg']));
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -382,7 +382,7 @@ function publicState(room) {
     id: t.id, name: t.name, score: g ? (g.scores[t.id] || 0) : 0,
     players: teamPlayers(room, t.id).map(p => ({ id: p.id, name: p.name, on: p.connected }))
   }));
-  const s = { t: 'state', now: Date.now(), speed: SPEED, code: room.code, phase: g ? g.phase : 'lobby', settings: room.settings, teams, captainId: room.captainId, startError: g ? '' : canStart(room), count: room.players.size };
+  const s = { t: 'state', now: Date.now(), speed: SPEED, code: room.code, phones: !!room.phones, phase: g ? g.phase : 'lobby', settings: room.settings, teams, captainId: room.captainId, startError: g ? '' : canStart(room), count: room.players.size };
   if (g) {
     const t = g.turn, giver = t && room.players.get(t.giver);
     s.round = g.round; s.rounds = g.rounds; s.deckCount = g.deck.length; s.pileCount = g.pile.length; s.timerSec = g.timerSec;
@@ -423,7 +423,7 @@ function packRoom(room) {
     if (g.phase === 'turn' && !g.turn.paused) { game.turn.paused = true; game.turn.remaining = Math.max(1000, (g.turn.endsAt - Date.now()) * SPEED); }
   }
   const data = {
-    v: 1, code: room.code, adminToken: room.adminToken, settings: room.settings, teams: room.teams, captainId: room.captainId, used: room.used, blocked: room.blocked, game,
+    v: 1, code: room.code, adminToken: room.adminToken, phones: !!room.phones, settings: room.settings, teams: room.teams, captainId: room.captainId, used: room.used, blocked: room.blocked, game,
     players: [...room.players.values()].map(p => ({ id: p.id, token: p.token, name: p.name, team: p.team, joinedAt: p.joinedAt, stats: p.stats || null, admin: !!p.admin, gnp: p.gnp || '' }))
   };
   const plain = zlib.deflateRawSync(Buffer.from(JSON.stringify(data)));
@@ -436,7 +436,7 @@ function sendBackup(room) {
   let blob;
   try { blob = packRoom(room); } catch (e) { return console.error('backup error', e); }
   if (blob.length > BACKUP_MAX) return;
-  for (const ws of room.tvs) send(ws, { t: 'backup', code: room.code, blob });
+  for (const ws of room.tvs) if (!ws.viewer) send(ws, { t: 'backup', code: room.code, blob });
 }
 function restoreRoom(blob, code, token) {
   let data;
@@ -452,6 +452,7 @@ function restoreRoom(blob, code, token) {
     teams: data.teams, players: new Map(), captainId: data.captainId, game: data.game, used: data.used || [],
     blocked: data.blocked || [], pinFails: [], tvs: new Set(), timer: null, backupTimer: null
   };
+  room.phones = !!data.phones;
   for (const p of data.players) room.players.set(p.id, Object.assign({ ws: null, connected: false }, p));
   rooms.set(code, room);
   const g = room.game;
@@ -498,12 +499,19 @@ function handle(ws, m) {
 
   /* ---- the TV ---- */
   if (m.t === 'tv') {
+    if (m.watch) {                                   // a view-only copy of the TV, on a phone in a phones-only game
+      const room = rooms.get(clean(m.watch, 4).toUpperCase());
+      if (!room) return send(ws, { t: 'nope', why: 'noroom', msg: 'No game with that code right now.' });
+      ws.room = room.code; ws.tv = true; ws.viewer = true; room.tvs.add(ws);
+      send(ws, { t: 'watching', code: room.code });
+      return changed(room);
+    }
     const code = clean(m.code, 4).toUpperCase();
     let room = code ? rooms.get(code) : null;
     if (room && room.adminToken !== m.token) room = null;
     if (!room && code && typeof m.blob === 'string' && m.blob.length <= BACKUP_MAX) room = restoreRoom(m.blob, code, String(m.token || ''));
-    if (!room) room = newRoom();
-    ws.room = room.code; ws.tv = true; room.tvs.add(ws);
+    if (!room) { room = newRoom(); room.phones = !!m.phones; }            // phones: started on a phone, with no TV (phones.js)
+    ws.room = room.code; ws.tv = true; ws.viewer = false; room.tvs.add(ws);
     send(ws, { t: 'hosting', code: room.code, token: room.adminToken });
     return changed(room);
   }
@@ -537,6 +545,7 @@ function handle(ws, m) {
 
   const room = ws.room && rooms.get(ws.room);
   if (!room) return;
+  if (ws.viewer) return;                              // view-only TVs can't do anything
   const me = ws.tv ? null : room.players.get(ws.pid);
   if (!ws.tv && !me) return;
   const admin = ws.tv || !!(me && me.admin);
