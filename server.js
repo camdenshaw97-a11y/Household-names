@@ -26,7 +26,7 @@ const Profiles = require('./profiles');
 const PORT = process.env.PORT || 3000;
 const PUB = __dirname;
 const FONTS = ['fraunces-600.woff2', 'fraunces-900.woff2', 'fraunces-900i.woff2', 'dmsans-400.woff2', 'dmsans-500.woff2', 'dmsans-700.woff2', 'dmsans-800.woff2'];
-const PAGES = ['index.html', 'tv.html', 'common.js', 'phones.js', 'rules.js', 'style.css'];
+const PAGES = ['index.html', 'tv.html', 'common.js', 'guide.js', 'phones.js', 'rules.js', 'style.css'];
 const PAGE_FILES = new Set(PAGES.concat(FONTS, ['icon.svg']));
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
