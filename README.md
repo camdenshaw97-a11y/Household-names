@@ -43,3 +43,11 @@ On Render: Node web service, build `npm install`, start `node server.js` (see `r
 ## Credits
 The game is our own take on the old parlour game known as Celebrity, Fishbowl or the Hat Game.
 Every card in `deck.js` was written for this version. Not for sale.
+
+## Ending a game from the launcher
+
+The Game Night launcher has a "Manage running games" panel. With the admin PIN (the same `ADMIN_PIN`
+environment variable) it lists the rooms open on this server and can end them. `ended-rooms.js` is the
+server's half (`POST /admin/rooms`, `POST /admin/end`, and the `/ended` page) and `ended.js` is the half
+in the pages. Both files are the same in every game: change them everywhere or nowhere.
+`node test/ended.js` checks it.
